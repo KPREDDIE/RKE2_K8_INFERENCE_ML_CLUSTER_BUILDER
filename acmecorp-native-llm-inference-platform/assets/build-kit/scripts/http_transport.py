@@ -7,6 +7,7 @@ for a server to close its connection. No request/response bodies are logged.
 import json
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -19,10 +20,19 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def fetch(url, headers, payload=None, deadline=60):
-    """Enforce wall-clock time including DNS, TLS and slow streaming reads."""
+    """Return the response body. Enforces wall-clock time including DNS and slow reads."""
+    return _run_worker('--worker', url, headers, payload, deadline)
+
+
+def fetch_status(url, headers, payload=None, deadline=60):
+    """Return only the HTTP status code, including 4xx/5xx; the body is discarded."""
+    return int(_run_worker('--status-worker', url, headers, payload, deadline))
+
+
+def _run_worker(mode, url, headers, payload, deadline):
     try:
         result = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve()), '--worker'],
+            [sys.executable, str(Path(__file__).resolve()), mode],
             input=json.dumps({'url': url, 'headers': headers, 'payload': payload}).encode(),
             capture_output=True, timeout=deadline, check=True,
         )
@@ -52,7 +62,7 @@ def read_response(response, streaming):
             return b''.join(chunks)
 
 
-def worker():
+def worker(status_only=False):
     settings = json.load(sys.stdin)
     payload = settings['payload']
     headers = settings['headers']
@@ -62,15 +72,21 @@ def worker():
         data=None if payload is None else json.dumps(payload).encode())
     # Disable ambient proxies: a localhost tunnel must stay on this workstation.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    with opener.open(request, timeout=15) as response:
-        data = read_response(response, bool(payload and payload.get('stream')))
+    try:
+        with opener.open(request, timeout=15) as response:
+            data = (str(response.status).encode() if status_only
+                    else read_response(response, bool(payload and payload.get('stream'))))
+    except urllib.error.HTTPError as error:
+        if not status_only:
+            raise
+        data = str(error.code).encode()
     sys.stdout.buffer.write(data)
 
 
 if __name__ == '__main__':
     try:
-        if sys.argv[1:] != ['--worker']:
+        if sys.argv[1:] not in (['--worker'], ['--status-worker']):
             raise ValueError('Use through smoke.py')
-        worker()
+        worker(status_only=sys.argv[1] == '--status-worker')
     except Exception:
         sys.exit(1)  # Never print a token, URL, response body or raw exception.

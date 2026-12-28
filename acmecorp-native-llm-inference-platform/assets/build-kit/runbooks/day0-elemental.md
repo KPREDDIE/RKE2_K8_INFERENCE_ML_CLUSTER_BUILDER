@@ -14,10 +14,28 @@ alone. Capture vendor compatibility URLs and actual release artifacts in the evi
 
 Record Rancher edition/entitlement and version, Elemental operator/CRD chart, seed/OS image,
 RKE2, kernel, NVIDIA driver, CUDA userspace, GPU Operator and containerd/CDI compatibility.
-The supplied newest-upstream candidates may not be a supported intersection. No compatible
-SLE Micro/driver evidence means stop image freeze, not install drivers manually afterwards.
+`scripts/compat.py` checks the version combination the vendors document; it cannot check your
+hardware. NVIDIA does not list SL Micro for this GPU Operator, so without written SUSE
+confirmation, stop here rather than installing drivers by hand later.
 Build the driver into the validated Elemental OS image or choose a vendor-supported image route
 through an ADR; keep GPU Operator's driver installer disabled for this profile.
+
+### CIS host image
+
+Fleet profile only. RKE2 with `profile: cis` refuses to start unless the host already has an
+`etcd` user and four kernel settings. Put both in the approved OS image:
+
+```dockerfile
+RUN useradd -r -c "etcd user" -s /sbin/nologin -M etcd -U
+RUN printf '%s\n' vm.panic_on_oom=0 vm.overcommit_memory=1 kernel.panic=10 \
+    kernel.panic_on_oops=1 > /etc/sysctl.d/60-rke2-cis.conf
+```
+
+Check on a booted host with `id etcd` and `sysctl vm.panic_on_oom vm.overcommit_memory
+kernel.panic kernel.panic_on_oops`, and record the result in `cis_host_image_evidence`.
+Source: [RKE2 hardening guide](https://docs.rke2.io/security/hardening_guide).
+
+Also create the Rancher cloud credential for `etcd_backup` before applying the cluster.
 
 ## 2. Management plane
 
@@ -25,13 +43,13 @@ The management cluster must already have independent storage, DNS, trusted certi
 registry access and a tested restore route. Pin Rancher and Elemental charts/images from the
 appropriate vendor channel. Do not assume operator application and chart versions are equal.
 Install/upgrade CRDs before their controllers under that cluster's approved bootstrap procedure.
-Use a distinct management context:
+This guide does not include Rancher or Elemental installation commands; use your platform
+team's procedure. In all commands, replace MANAGEMENT with that cluster's kubectl context:
 
-```powershell
-$ManagementContext = Read-Host 'Approved management context'
-kubectl --context $ManagementContext get crd machineregistrations.elemental.cattle.io seedimages.elemental.cattle.io machineinventoryselectortemplates.elemental.cattle.io
-kubectl --context $ManagementContext -n cattle-elemental-system get deployments,pods
-kubectl --context $ManagementContext -n cattle-system get deployments,pods
+```bash
+kubectl --context MANAGEMENT get crd machineregistrations.elemental.cattle.io seedimages.elemental.cattle.io machineinventoryselectortemplates.elemental.cattle.io
+kubectl --context MANAGEMENT -n cattle-elemental-system get deployments,pods
+kubectl --context MANAGEMENT -n cattle-system get deployments,pods
 ```
 
 Review least-privilege grants: CRD/operator installation is cluster-scoped; routine registration
@@ -45,13 +63,16 @@ Registration URLs and media can enroll machines: keep them out of logs, tickets,
 Populate config/elemental.json. Each pool's install_device must be independently confirmed against
 that host's console and serial number. The base profile has one machine per pool. For multiple
 hosts with different by-id devices, use per-host registrations/media and extend selectors; do not
-reuse a disk path from another host. Match labels include both cluster and role to prevent
+reuse a disk path from another host. The fleet profile lets identical hosts share one
+registration: it picks the disk by name and size, and names each host after its serial number. Match labels include both cluster and role to prevent
 unintended enrollment. Review TPM identity and duplicate inventory records before selection.
 
-```powershell
-python scripts/render.py elemental --output generated/elemental-001.json
-kubectl --context $ManagementContext apply --dry-run=server -f generated/elemental-001.json
-kubectl --context $ManagementContext diff -f generated/elemental-001.json
+Use the approved review bundle, not a fresh render: `prepare.py` is what checks versions.
+
+```bash
+(cd generated/review-001 && sha256sum -c CHECKSUMS.txt)
+kubectl --context MANAGEMENT apply --dry-run=server -f generated/review-001/elemental.json
+kubectl --context MANAGEMENT diff -f generated/review-001/elemental.json
 ```
 
 A diff return code of 1 means changes were found; greater than 1 is an error. Server dry-run and

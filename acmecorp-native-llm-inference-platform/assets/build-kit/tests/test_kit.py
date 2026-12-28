@@ -17,7 +17,6 @@ import smoke
 import verify_model
 import runtime_inventory
 import subprocess
-from types import SimpleNamespace
 
 HASH=hashlib.sha256(b'test fixture only').hexdigest()
 
@@ -32,6 +31,79 @@ def inventory_fixture():
     data=json.loads((ROOT/'config/model-files.json').read_text())
     data['files']={'config.json':HASH,'tokenizer.json':HASH,'model.safetensors':HASH}
     return data
+
+
+def run_smoke(temp,output,site,inventory,cluster,extra=()):
+    """Run smoke.main() against fakes and return its saved evidence."""
+    (temp/'site.json').write_text(json.dumps(site))
+    (temp/'model-files.json').write_text(json.dumps(inventory))
+    argv=['smoke.py','--context','test-only','--site',str(temp/'site.json'),
+          '--endpoint','http://127.0.0.1:30000','--output',str(temp/output),*extra]
+    with patch.object(sys,'argv',argv),patch('subprocess.run',side_effect=cluster.kubectl),\
+         patch.object(smoke,'fetch',side_effect=cluster.http),\
+         patch.object(smoke,'fetch_status',side_effect=cluster.http_status),\
+         contextlib.redirect_stdout(io.StringIO()):
+        smoke.main()
+    return json.loads((temp/output).read_text())
+
+
+class FakeCluster:
+    """Answers kubectl reads with the objects render.py produced, plus healthy status."""
+    def __init__(self,site,inventory,nodes=None,placement=None):
+        self.site=site;self.commands=[];self.auth_enforced=self.proxied=True
+        self.objects=render.workload(site,inventory)
+        self.nodes=nodes or [self.node('test-server'),self.node(site.get('gpu_node','gpu'),gpus=1)]
+        deploy=next(o for o in self.objects if o['kind']=='Deployment')
+        deploy['metadata']['generation']=2
+        n=deploy['spec']['replicas']
+        deploy['status']={'observedGeneration':2,'updatedReplicas':n,'availableReplicas':n}
+        self.pods=[self.pod(deploy,name) for name in (placement or [site.get('gpu_node')])]
+
+    @staticmethod
+    def node(name,gpus=0,**labels):
+        return {'metadata':{'name':name,'labels':labels},
+                'status':{'conditions':[{'type':'Ready','status':'True'}],
+                          'nodeInfo':{'kubeletVersion':'v1.36.7+rke2r1'},
+                          'allocatable':{'nvidia.com/gpu':str(gpus)}}}
+
+    @staticmethod
+    def pod(deploy,node):
+        template=copy.deepcopy(deploy['spec']['template'])
+        image='containerd://sha256:'+HASH
+        return {'metadata':template['metadata'],'spec':dict(template['spec'],nodeName=node),
+                'status':{'conditions':[{'type':'Ready','status':'True'}],
+                          'initContainerStatuses':[{'name':'verify-model','imageID':image,'state':{'terminated':{'exitCode':0}}}],
+                          'containerStatuses':[{'ready':True,'imageID':image}]*2}}
+
+    def kubectl(self,command,**_):
+        self.commands.append(command)
+        words=[w for w in command if not w.startswith('-')]
+        verb=words.index('get');kind=words[verb+1];rest=words[verb+2:]
+        def of(k):return [o for o in self.objects if o['kind']==k]
+        if kind=='nodes':
+            items=[n for n in self.nodes if '-l' not in command or n['metadata']['labels'].get('acmecorp.io/pool')=='gpu']
+            answer={'items':items}
+        elif kind=='node':answer=next(n for n in self.nodes if n['metadata']['name']==rest[0])
+        elif kind=='pods':answer={'items':self.pods}
+        elif kind=='services':answer={'items':of('Service')}
+        elif kind=='networkpolicies':answer={'items':of('NetworkPolicy')}
+        elif kind=='pvc':answer={'status':{'phase':'Bound','accessModes':['ReadOnlyMany']}}
+        elif kind=='poddisruptionbudget':answer=dict(of('PodDisruptionBudget')[0],status={'expectedPods':self.site['replicas']})
+        else:answer=of({'namespace':'Namespace','deployment':'Deployment'}[kind])[0]
+        return subprocess.CompletedProcess([],0,json.dumps(answer),'')
+
+    def http(self,url,headers,payload,deadline):
+        alias=self.site['model_alias']
+        if url.endswith('/models'):return json.dumps({'data':[{'id':alias}]}).encode()
+        if url.endswith('/metrics'):return b'sglang:num_running_reqs 0\n'
+        if payload.get('stream'):
+            event={'model':alias,'choices':[{'delta':{'content':'SMOKE_OK'},'finish_reason':'stop'}]}
+            return ('data: '+json.dumps(event)+'\n\ndata: [DONE]\n\n').encode()
+        return json.dumps({'model':alias,'choices':[{'message':{'content':'SMOKE_OK'},'finish_reason':'stop'}]}).encode()
+
+    def http_status(self,url,headers,payload,deadline):
+        if '/v1/' not in url:return 404 if self.proxied else 200
+        return 401 if self.auth_enforced and 'Authorization' not in headers else 200
 
 
 class RenderTests(unittest.TestCase):
@@ -73,6 +145,7 @@ class RenderTests(unittest.TestCase):
         roles=cluster['spec']['rkeConfig']['machinePools']
         self.assertFalse(roles[0]['workerRole'])
         self.assertTrue(roles[1]['workerRole'])
+        self.assertEqual(cluster['spec']['rkeConfig']['machineGlobalConfig']['ingress-controller'],['none'])
         self.assertFalse(roles[1]['etcdRole'])
         for resource in items:
             self.assertEqual(resource['metadata']['namespace'],'fleet-default')
@@ -123,53 +196,27 @@ class SmokeTests(unittest.TestCase):
             with patch.object(sys,'argv',argv),patch('subprocess.run',side_effect=RuntimeError('SECRET_FAILURE_BODY')),patch.object(smoke,'fetch',side_effect=RuntimeError('SECRET_FAILURE_BODY')),contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(smoke.main(),1)
             report=json.loads(output.read_text())
-            self.assertEqual(report['failed_checks'],8)
+            self.assertEqual(report['failed_checks'],13)
             self.assertNotIn('SECRET_FAILURE_BODY',output.read_text())
             self.assertFalse(report['content_stored'])
 
 
     def test_success_path_with_fake_cluster_and_http(self):
-        ready_node={'status':{'conditions':[{'type':'Ready','status':'True'}],'allocatable':{'nvidia.com/gpu':'1'}}}
-        pod=copy.deepcopy(ready_node)
-        pod['metadata']={'annotations':render.release_annotations(site_fixture(),inventory_fixture())}
-        pod['spec']={'nodeName':site_fixture()['gpu_node'],'volumes':[{'name':'model','persistentVolumeClaim':{'claimName':site_fixture()['model_pvc']}}]}
-        pod['status']['initContainerStatuses']=[{'name':'verify-model','imageID':'containerd://sha256:'+HASH,'state':{'terminated':{'exitCode':0}}}]
-        pod['status']['containerStatuses']=[{'ready':True,'imageID':'containerd://sha256:'+HASH}]
-        responses=[{'items':[ready_node,ready_node]},ready_node,{'items':[pod]},
-            {'metadata':{'generation':2},'spec':{'replicas':1,'template':{'metadata':{'annotations':render.release_annotations(site_fixture(),inventory_fixture())}}},'status':{'observedGeneration':2,'updatedReplicas':1,'availableReplicas':1}}]
-        alias=site_fixture()['model_alias']
-        def http(url,headers,payload,deadline):
-            if url.endswith('/models'):
-                return json.dumps({'data':[{'id':alias}]}).encode()
-            if url.endswith('/metrics'):
-                return b'sglang:num_running_reqs 0\n'
-            if payload.get('stream'):
-                event={'model':alias,'choices':[{'delta':{'content':'SMOKE_OK'},'finish_reason':'stop'}]}
-                return ('data: '+json.dumps(event)+'\n\ndata: [DONE]\n\n').encode()
-            return json.dumps({'model':alias,'choices':[{'message':{'content':'SMOKE_OK'},'finish_reason':'stop'}]}).encode()
+        site_data=site_fixture()
+        cluster=FakeCluster(site_data,inventory_fixture())
         with tempfile.TemporaryDirectory() as temp:
-            temp=Path(temp);site=temp/'site.json';output=temp/'report.json'
-            site.write_text(json.dumps(site_fixture()))
-            (temp/'model-files.json').write_text(json.dumps(inventory_fixture()))
-            argv=['smoke.py','--context','test-only','--site',str(site),'--endpoint','http://127.0.0.1:30000','--output',str(output)]
-            fake=[subprocess.CompletedProcess([],0,json.dumps(r),'') for r in responses]
-            with patch.object(sys,'argv',argv),patch('subprocess.run',side_effect=fake) as commands,patch.object(smoke,'fetch',side_effect=http),contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(smoke.main(),0)
-                self.assertTrue(all('get' in call.args[0] and '--context' in call.args[0] for call in commands.call_args_list))
-            report=json.loads(output.read_text())
-            self.assertEqual(report['failed_checks'],0)
-            self.assertNotIn('SMOKE_OK',output.read_text())
+            temp=Path(temp)
+            report=run_smoke(temp,'ok.json',site_data,inventory_fixture(),cluster)
+            self.assertEqual([c for c in report['checks'] if c['status']!='PASS'],[])
+            self.assertGreaterEqual(len(report['checks']),10)
+            self.assertNotIn('SMOKE_OK',(temp/'ok.json').read_text())
+            self.assertTrue(all('get' in c and '--context' in c for c in cluster.commands))
             # Same runtime and alias, but an undeployed model revision must fail.
             stale=site_fixture();stale['model_revision']='f'*40
-            site.write_text(json.dumps(stale))
             inv=inventory_fixture();inv['revision']=stale['model_revision']
-            (temp/'model-files.json').write_text(json.dumps(inv))
-            argv[-1]=str(temp/'stale-report.json')
-            fake=[subprocess.CompletedProcess([],0,json.dumps(r),'') for r in responses]
-            with patch.object(sys,'argv',argv),patch('subprocess.run',side_effect=fake),patch.object(smoke,'fetch',side_effect=http),contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(smoke.main(),1)
-            stale_report=json.loads((temp/'stale-report.json').read_text())
-            self.assertEqual(stale_report['failed_checks'],2)
+            report=run_smoke(temp,'stale.json',stale,inv,cluster)
+            failed={c['name'] for c in report['checks'] if c['status']=='FAIL'}
+            self.assertEqual(failed,{'serving-pods-and-digest','deployment-current'})
 
 
 class InventoryTests(unittest.TestCase):

@@ -1,72 +1,69 @@
-# Release baseline and source record
+# Versions and why they were chosen
 
-Checked **2026-10-09 (America/Phoenix)**. These are identified upstream release candidates for
-integration, not a jointly certified support matrix. No preview/nightly tags are selected.
-"Latest stable model" is scoped to the selected downloadable Qwen dense model family, not all
-vendors, hosted services, multimodal families or research checkpoints.
+Checked **28 December 2026**. Pins are in [candidates.json](../versions/candidates.json); the
+rules that say they work together are in [compatibility.json](../versions/compatibility.json).
 
-| Component | Identified release | Official evidence |
-|---|---|---|
-| Qwen dense open-weight model | Qwen3.6-27B | [Model card](https://huggingface.co/Qwen/Qwen3.6-27B), [publisher announcement](https://qwen.ai/blog?id=qwen3.6-27b) |
-| Model snapshot | 6a9e13bd6fc8f0983b9b99948120bc37f49c13e9 | [Publisher API metadata](https://huggingface.co/api/models/Qwen/Qwen3.6-27B) |
-| SGLang | 0.5.21 | [Release](https://github.com/sgl-project/sglang/releases/tag/v0.5.21) |
-| RKE2 | v1.37.1+rke2r1 | [Release](https://github.com/rancher/rke2/releases/tag/v1.37.1%2Brke2r1) |
-| Rancher Community | v2.15.2 | [Release](https://github.com/rancher/rancher/releases/tag/v2.15.2) |
-| Elemental operator | v1.9.2 | [Release](https://github.com/rancher/elemental-operator/releases/tag/v1.9.2) |
-| NVIDIA GPU Operator | v26.7.1 | [Release](https://github.com/NVIDIA/gpu-operator/releases/tag/v26.7.1) |
-| Argo CD | v3.5.4 | [Release](https://github.com/argoproj/argo-cd/releases/tag/v3.5.4) |
-| OTel Collector Contrib (extension) | v0.162.0 | [Release](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.162.0) |
+## What was wrong before
 
-The model is Apache-2.0 according to its card; record the mirrored LICENSE and model card hash
-and confirm intended-use policy. The model card recommends SGLang >=0.5.10. Its full-context
-examples do not establish that this demo's hardware meets any latency or quality target.
-The SGLang 0.5.21 NVIDIA image is a CUDA 13 build; select the driver through NVIDIA compatibility
-rules. Do not retain an old CUDA/driver assumption from the original skill.
+The October 2026 pins were each project's newest release. Together they could not be deployed:
 
-## Support and unresolved artifacts
+- **RKE2 1.37 was too new for Rancher 2.15**, which offers 1.34 to 1.36 and whose chart
+  refuses to install on 1.37.
+- **RKE2 1.37 was too new for Argo CD 3.5**, tested on 1.33 to 1.36.
+- The GPU Operator values used `cdi.default`, which chart v26.7 no longer has.
 
-Rancher Community release numbering is not Rancher Prime support entitlement. The
-[SUSE support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/)
-resolved to Rancher v2.14.4 at review time. A newer Community release does not establish that
-RKE2 1.37, Elemental 1.9.2, the chosen OS and GPU Operator are a supported Prime combination.
-Before deployment, record the actual compatible combination. If the newest release is outside
-that matrix, choose the latest supported patch of the compatible minor and record the deviation.
-Do not deploy the candidate combination simply because all releases exist.
+## Current set
 
-Resolve these site inputs before rendering: seed/host image digest, exact OS/kernel and packages,
-Supermicro model/BIOS/BMC, GPU/NIC firmware, driver, GPU topology, OCI runtime image digest,
-model file hashes, storage and trusted registry. Render currently accepts an evidence reference;
-it does not independently attest that referenced compatibility evidence is correct.
+Every component below documents support for **Kubernetes 1.36**.
 
-NVIDIA [platform support](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/platform-support.html)
-and [RKE2 GPU integration](https://docs.rke2.io/add-ons/gpu_operators) must be checked against the
-selected OS. CDI is the baseline with containerd 2; do not copy old config.toml.tmpl overrides or
-experimental NRI settings. Toolkit installation may restart RKE2 through containerd; schedule it.
+| Component | Was | Now | Supports Kubernetes | Source |
+|---|---|---|---|---|
+| RKE2 | v1.37.1 | **v1.36.7+rke2r1** | is 1.36 | [Release](https://github.com/rancher/rke2/releases/tag/v1.36.7%2Brke2r1) |
+| Rancher | v2.15.2 | **v2.15.5** | 1.34 to 1.36 | [RKE2 versions Rancher offers](https://raw.githubusercontent.com/rancher/kontainer-driver-metadata/release-v2.15/channels-rke2.yaml) |
+| Elemental operator | v1.9.2 | **v1.9.2** (chart 110.0.0) | needs Rancher 2.15 | [Chart index](https://github.com/rancher/charts/blob/release-v2.15/index.yaml) |
+| GPU Operator | v26.7.1 | **v26.7.3** | 1.33 to 1.37 | [Platform support](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/platform-support.html) |
+| Argo CD | v3.5.4 | **v3.6.7** | 1.34 to 1.37 | [Tested versions](https://github.com/argoproj/argo-cd/blob/v3.6.7/docs/operator-manual/tested-kubernetes-versions.md) |
+| SGLang | 0.5.21 | **0.5.23** | any | [Release](https://github.com/sgl-project/sglang/releases/tag/v0.5.23) |
+| OpenTelemetry Collector | v0.162.0 | **v0.167.0** | any | [Release](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0) |
+| Qwen3.6-27B | `6a9e13b` | unchanged | | [Model card](https://huggingface.co/Qwen/Qwen3.6-27B) |
 
-The Elemental seed is not merely a Linux ISO. Use the compatible Elemental/OS Manager media
-with verified CA trust and operator CRDs. [OS Manager documentation](https://documentation.suse.com/cloudnative/os-manager/)
-and [Elemental CLI flow](https://elemental.docs.rancher.com/quickstart-cli/) define the resource
-workflow. Do not copy example root passwords, debug flags, mutable tags or disabled TLS verification.
+**NVIDIA driver:** the SGLang image is built with CUDA 13.0.3, whose release notes ask for
+driver [580.126.20 or newer](https://docs.nvidia.com/cuda/archive/13.0.3/cuda-toolkit-release-notes/index.html).
+The driver lives in your host image.
 
-## Refresh procedure
+### Why not the very newest?
 
-Record release URL/date/prerelease status; compare vendor support matrices; pin versions and
-resolve registry digests and exact model revision; mirror and verify provenance; produce host,
-container, model and configuration SBOMs; scan and disposition findings; run the test matrix;
-record rollback. Refresh one compatibility boundary at a time. Do not silently update pinned
-artifacts while deploying. Upstream stable status and local acceptance are separate decisions.
+- **RKE2 v1.36.8** exists, but Rancher 2.15 does not offer it yet.
+- **RKE2 1.37 with Rancher 2.16** passes the check and is the natural next upgrade. Rancher
+  2.16.0 is a first release; a bank fleet should wait for a patch or two.
+- **SGLang 1.0** is a new major version with a newer CUDA. Test it on real GPUs first.
 
-RKE2 enables secrets encryption by default; verify its actual status during acceptance. The renderer
-does not inject the K3s-only secrets-encryption boolean. See the [RKE2 server configuration](https://docs.rke2.io/reference/server_config).
-Elemental GitHub release status is not proof of stable SUSE chart-channel availability: resolve the
-operator and CRD chart packages from the stable vendor channel and record the mapping before use.
+## Things that changed underneath
 
-## Refresh on 9 October 2026
+- **GPU metric names.** The metrics exporter in GPU Operator v26.7.3 renamed several series:
+  `DCGM_FI_DEV_XID_ERRORS` is now `DCGM_FI_DEV_XID_ERROR`, and `DCGM_FI_DEV_GPU_TEMP` is now
+  `DCGM_FI_DEV_GPU_TEMP_CELSIUS`. Old dashboards and alerts go silent, not red. Update them.
+- **containerd 2** is required by GPU Operator v26.7. RKE2 1.36 includes it.
+- **CIS benchmark.** RKE2 1.35 and newer map to
+  [CIS v2.0](https://docs.rke2.io/security/hardening_guide); the setting is `profile: cis`.
 
-Rechecked the upstream stable release pages linked above. Argo CD advances from 3.5.3 to
-3.5.4; its release notes include security fixes. Other component pins are unchanged.
-Elemental 1.9.2 remains marked Latest even though older-branch backports appear first in
-its release list. Preserve the reviewed Qwen snapshot rather than tracking a moving main branch.
-No new host/GPU support qualification was performed. The prior Prime matrix observation
-above is historical; resolve current entitlement and the compatible tuple at the site gate.
-The build never resolves `latest` or downloads runtime dependencies during deployment.
+## Still needs proof at your site
+
+The version check cannot answer these. Record the answer in `compatibility_evidence`.
+
+1. **SL Micro with the GPU Operator.** NVIDIA's partner table lists SUSE Linux Enterprise
+   Server 15 and 16, **not SL Micro**. Get written confirmation from SUSE, or change the host OS.
+2. **Rancher Prime.** Paid support has its own
+   [support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/).
+3. **Your exact server, GPU, NIC and firmware**, tested together.
+4. **Image digests and model checksums** from your own registry and model mirror.
+
+## How to update a version
+
+1. Read the release notes and the vendor's supported-version page.
+2. Edit `candidates.json`. If it is a new release line, add a rule **with its source** to
+   `compatibility.json`. Lines that are not listed are refused on purpose.
+3. Match the versions in `config/` and `config/fleet/`.
+4. Run `python scripts/compat.py`, then `python tools/build.py --check` from the repository.
+5. Run the [cluster smoke test](https://github.com/KPREDDIE/RKE2_K8_INFERENCE_ML_CLUSTER_BUILDER/blob/main/tools/cluster_smoke/README.md).
+6. Upgrade one layer at a time: Rancher first, then RKE2, then add-ons.

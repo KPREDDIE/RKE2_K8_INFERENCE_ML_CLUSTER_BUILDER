@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "server_version": "v1.36.7+rke2r1",
+  "tiers": [
+    "api",
+    "node",
+    "fleet",
+    "rke2"
+  ],
+  "simulated": [
+    "GPU capacity",
+    "SGLang (stub server)",
+    "model weights",
+    "fleet hosts (kwok)"
+  ],
+  "tests": [
+    {
+      "name": "api-demo-workload",
+      "status": "PASS",
+      "seconds": 0.3,
+      "detail": "7 objects accepted"
+    },
+    {
+      "name": "api-fleet-workload",
+      "status": "PASS",
+      "seconds": 0.3,
+      "detail": "9 objects accepted"
+    },
+    {
+      "name": "api-demo-cluster",
+      "status": "PASS",
+      "seconds": 0.2,
+      "detail": "7 objects accepted"
+    },
+    {
+      "name": "api-fleet-cluster",
+      "status": "PASS",
+      "seconds": 0.3,
+      "detail": "25 objects accepted"
+    },
+    {
+      "name": "api-platform-files",
+      "status": "PASS",
+      "seconds": 0.2,
+      "detail": "namespaces and alert rules accepted"
+    },
+    {
+      "name": "api-rejects-typo",
+      "status": "PASS",
+      "seconds": 0.2,
+      "detail": "unknown field refused by the server"
+    },
+    {
+      "name": "api-rejects-privileged-pod",
+      "status": "PASS",
+      "seconds": 0.2,
+      "detail": "refused by Pod Security admission"
+    },
+    {
+      "name": "node-demo-rollout",
+      "status": "PASS",
+      "seconds": 11.3,
+      "detail": "model verified, both containers Ready"
+    },
+    {
+      "name": "node-operator-smoke",
+      "status": "PASS",
+      "seconds": 2.1,
+      "detail": "13/13 operator checks passed"
+    },
+    {
+      "name": "node-stranger-blocked",
+      "status": "PASS",
+      "seconds": 13.5,
+      "detail": "ports 30000 and 30001 both refused"
+    },
+    {
+      "name": "node-scraper-metrics-only",
+      "status": "PASS",
+      "seconds": 10.3,
+      "detail": "30001 open, 30000 refused"
+    },
+    {
+      "name": "node-no-egress",
+      "status": "PASS",
+      "seconds": 10.4,
+      "detail": "inference namespace cannot reach the API server; control pod can"
+    },
+    {
+      "name": "node-tampered-model-blocked",
+      "status": "PASS",
+      "seconds": 4.5,
+      "detail": "verifier exit 1; server never started"
+    },
+    {
+      "name": "fleet-rollout-and-spread",
+      "status": "PASS",
+      "seconds": 11.7,
+      "detail": "24 replicas placed {'r3': 8, 'r2': 8, 'r1': 8}"
+    },
+    {
+      "name": "fleet-operator-smoke",
+      "status": "PASS",
+      "seconds": 5.4,
+      "detail": "16/16 operator checks passed"
+    },
+    {
+      "name": "fleet-gateway-api-port-only",
+      "status": "PASS",
+      "seconds": 10.1,
+      "detail": "30002 open, 30000 refused"
+    },
+    {
+      "name": "fleet-scrape-every-replica",
+      "status": "PASS",
+      "seconds": 0.1,
+      "detail": "24 metrics endpoints; disruption budget allows 1"
+    },
+    {
+      "name": "fleet-scale-to-64",
+      "status": "PASS",
+      "seconds": 5.0,
+      "detail": "64 replicas placed {'r3': 21, 'r1': 22, 'r2': 21}"
+    },
+    {
+      "name": "fleet-rack-loss",
+      "status": "PASS",
+      "seconds": 3.0,
+      "detail": "64 replicas recovered on {'r2': 32, 'r1': 32}"
+    },
+    {
+      "name": "rke2-audit-log",
+      "status": "PASS",
+      "seconds": 0.3,
+      "detail": "2 events recorded, value absent, mode 0o600"
+    },
+    {
+      "name": "rke2-secrets-encrypted",
+      "status": "PASS",
+      "seconds": 0.4,
+      "detail": "ciphertext only (a ConfigMap control is readable); directory etcd:0700"
+    }
+  ],
+  "failed": 0
+}

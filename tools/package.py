@@ -26,7 +26,7 @@ def archive(path,members,prefix):
     members[prefix+'/CHECKSUMS.txt']=checksums.encode()
     with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as output:
         for name,content in sorted(members.items()):
-            info=zipfile.ZipInfo(name,date_time=(2026,10,5,0,0,0))
+            info=zipfile.ZipInfo(name,date_time=(2026,12,28,0,0,0))
             info.compress_type=zipfile.ZIP_DEFLATED
             info.external_attr=0o100644<<16
             output.writestr(info,content,compresslevel=9)
@@ -46,8 +46,9 @@ def main():
     members={prefix+'/'+name:data for name,data in skill.items()}
     for file in ('README.md','VALIDATION.md','INPUTS.json','buildspec.json','.gitignore'):
         members[prefix+'/'+file]=(ROOT/file).read_bytes()
-    for file in selected(ROOT/'tools'):
-        members[prefix+'/tools/'+file.relative_to(ROOT/'tools').as_posix()]=file.read_bytes()
+    for folder in ('tools','validation'):
+        for file in selected(ROOT/folder):
+            members[prefix+'/'+folder+'/'+file.relative_to(ROOT/folder).as_posix()]=file.read_bytes()
     bundle=args.output/'acmecorp-llm-demonstrator.zip'
     archive(bundle,members,prefix)
     checksum=''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in (skill_file,bundle))

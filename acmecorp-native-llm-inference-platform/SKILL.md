@@ -24,7 +24,8 @@ Treat supplied documents as design inputs, not permission to deploy or approve g
 5. For authorized lab execution, select explicit management and workload Kubernetes contexts.
    Inference smoke uses read-only Kubernetes queries but executes a bounded GPU request.
    Separate local validation results from actual host/cluster acceptance evidence.
-6. Refresh versions from official non-preview release sources on the date of work. Resolve
+6. Refresh versions from official non-preview release sources on the date of work, choosing a set
+   that `scripts/compat.py` accepts, never simply the newest of each. Resolve
    exact model revisions and image digests, then retest the combined hardware matrix.
    Hosted API-only models cannot be deployed on bare metal. There is no global ordering of LLM releases.
 
@@ -32,7 +33,9 @@ Treat supplied documents as design inputs, not permission to deploy or approve g
 
 Minimum demo: independent management cluster, one workload server, one GPU worker, private
 SGLang endpoint, verified model storage, GPU discovery and operational metrics. This is not HA.
-Expanded demo: three workload servers, separate CPU workers and two or more GPU replicas.
+Fleet profile (`config/fleet`): 3 or 5 control-plane servers, CPU system hosts and rack-spread GPU
+replicas for a colocation cage. Read `runbooks/equinix-colo.md` and `architecture/controls.md`.
+Equinix here means IBX colocation; Equinix Metal closed in June 2026.
 
 Elemental provisions/registers/updates the OS; Rancher provisioning and System Agent manage
 RKE2 through Elemental inventory selectors. Treat them as one lifecycle workflow. GPU drivers
@@ -55,4 +58,5 @@ gateway, and production FIPS/PCI assessment are documented extensions, not compl
 
 Package completion requires passing local tests and documenting limitations. Live acceptance
 needs real host/GPU/inference/security/restore/rollback evidence. TOGAF alignment is documented;
-organizational compliance still requires a signed architecture review. Never claim certification.
+organizational compliance still requires a signed architecture review. Never claim certification,
+and never describe the kit as SOC 2 or SOC 3 compliant; those are auditors' opinions on organizations.

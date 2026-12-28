@@ -9,3 +9,9 @@ SEC-02,Security,Content-free telemetry,observability/otel-collector.yaml,Synthet
 OPS-01,Operations,Rebuild and restore without author,runbooks/day2-operations.md,Isolated restore and worker rebuild,not-run,Operations,planned
 OPS-02,Operations,Measured inference behavior,runbooks/day1-deploy-test.md,Cold/warm workload matrix,not-run,LLMOps,planned
 GOV-01,Security,Independent architecture review,architecture/compliance-review.md,ADM Phase G review,not-run,Architecture,planned
+TECH-03,Technology,Vendor-documented version combination,scripts/compat.py,CompatibilityTests and prepare.py gate,CI run,Platform,implemented
+TECH-04,Technology,Replicas survive one GPU host or rack failure,scripts/render_workload.py,fleet-rack-loss and rack-spread,simulated hosts only,Platform,implemented-not-live-tested
+SEC-03,Security,API access audited without secret values,platform/audit-policy.yaml,rke2-audit-log,sandbox RKE2 run,Security,implemented-not-live-tested
+SEC-04,Security,Inference and admin calls need a key,scripts/render_workload.py,access-control,stub server only,Security,implemented-not-live-tested
+OPS-03,Operations,etcd snapshots leave the building,scripts/render_cluster.py,Restore from off-site copy,not-run,Operations,implemented-not-live-tested
+GOV-02,Security,Trust Services Criteria mapping,architecture/controls.md,Auditor review,not-run,Compliance,planned

@@ -1,7 +1,7 @@
 # Architecture compliance review — draft
 
 Release ID / source commit / evidence bundle hash: supply at review.
-Review scope: bare-metal single-tenant demonstrator. TOGAF ADM Phase G tailored review.
+Review scope: bare-metal inference platform (state the profile: demo or fleet). TOGAF ADM Phase G tailored review.
 Decision: NOT REVIEWED. This is neither ATO nor PCI/FIPS certification.
 
 For each requirement in requirements.csv, record implementation version, test result and immutable

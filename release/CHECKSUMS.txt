@@ -1,2 +1,2 @@
-be265d790a0b1350d6121d049ee3ece843bfb5eb883b677264e338e675662a43  acmecorp-native-llm-inference-platform.skill
-edec233aaaa28645ae68bfc10b13beb11eee93b98284a645a26daa83c5a9bc18  acmecorp-llm-demonstrator.zip
+4f770dcc51484135526ca3dc19e6d84b5c4b87aa96c96b7db13b7fa9bef17492  acmecorp-native-llm-inference-platform.skill
+98b8b6b41f504bb1501443a779af824c2d02f914e9812eba473e5e52897cbad2  acmecorp-llm-demonstrator.zip

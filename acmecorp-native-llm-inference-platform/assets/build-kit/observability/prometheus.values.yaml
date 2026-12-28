@@ -1,16 +1,21 @@
-# Merge into a pinned kube-prometheus-stack values file after CRD/bootstrap validation.
-# Metrics only; use a private Grafana service with SSO or localhost port-forward.
+# Merge into the values of a pinned kube-prometheus-stack (or rancher-monitoring) chart.
+# Metrics only. Reach Grafana through a private gateway with SSO or a localhost tunnel.
 prometheus:
   prometheusSpec:
     podMetadata:
       labels:
+        # The inference NetworkPolicy admits only pods carrying this label.
         acmecorp.metrics-client: "true"
     additionalScrapeConfigs:
       - job_name: acmecorp-sglang
         scrape_interval: 30s
         metrics_path: /metrics
-        static_configs:
-          - targets: [sglang.acmecorp-inference.svc.cluster.local:30001]
+        # The headless Service returns one address per replica, so every GPU is scraped.
+        # The normal Service would send each scrape to one replica at random.
+        dns_sd_configs:
+          - names: [sglang-metrics.acmecorp-inference.svc.cluster.local]
+            type: A
+            port: 30001
         metric_relabel_configs:
           - action: labelkeep
             regex: '__name__|job|instance|model_name|le|quantile'
