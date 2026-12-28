@@ -1,0 +1,75 @@
+# Starter alerts for a GPU inference fleet. Apply after the Prometheus Operator CRDs exist.
+#
+# Thresholds are starting points, NOT measured service levels: tune them after the Day 1
+# performance test. DCGM names are those of dcgm-exporter 4.9 (GPU Operator v26.7.3); 4.8 and
+# older used DCGM_FI_DEV_XID_ERRORS and DCGM_FI_DEV_GPU_TEMP. Every alert
+# names the runbook section that says what to do.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: acmecorp-inference
+  namespace: observability
+  labels:
+    # The chart's Prometheus selects rules by this label; match your Helm release name.
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: inference-service
+      rules:
+        - alert: InferenceReplicasMissing
+          expr: |
+            kube_deployment_status_replicas_available{namespace="acmecorp-inference", deployment="sglang"}
+              < kube_deployment_spec_replicas{namespace="acmecorp-inference", deployment="sglang"}
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: Fewer SGLang replicas are serving than requested
+            runbook: "runbooks/day2-operations.md#symptom-table"
+        - alert: InferenceDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="acmecorp-inference", deployment="sglang"} == 0
+              or absent(kube_deployment_status_replicas_available{namespace="acmecorp-inference", deployment="sglang"})
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: No SGLang replica is serving
+            runbook: "runbooks/day2-operations.md#symptom-table"
+        - alert: InferenceQueueGrowing
+          expr: avg(sglang:num_queue_reqs{job="acmecorp-sglang"}) > 8
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: Requests are queueing across the fleet; users see slow first tokens
+            runbook: "runbooks/day2-operations.md#symptom-table"
+        - alert: InferenceMetricsMissing
+          expr: absent(up{job="acmecorp-sglang"} == 1)
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: Prometheus cannot scrape any replica; other inference alerts are blind
+            runbook: "runbooks/day2-operations.md#symptom-table"
+    - name: gpu-hosts
+      rules:
+        - alert: GpuXidError
+          # Reports the last XID code; any change to a non-zero value is a driver/hardware event.
+          expr: DCGM_FI_DEV_XID_ERROR > 0
+          labels: {severity: critical}
+          annotations:
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.Hostname }} reported XID {{ $value }}"
+            runbook: "runbooks/day2-operations.md#replace-a-failed-gpu-host"
+        - alert: GpuHot
+          expr: DCGM_FI_DEV_GPU_TEMP_CELSIUS > 85
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.Hostname }} is running hot; check cage cooling"
+            runbook: "runbooks/day2-operations.md#symptom-table"
+        - alert: GpuHostNotReady
+          expr: |
+            kube_node_status_condition{condition="Ready", status="true"} == 0
+              and on (node) kube_node_status_capacity{resource="nvidia_com_gpu"} > 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "GPU host {{ $labels.node }} is not Ready"
+            runbook: "runbooks/day2-operations.md#replace-a-failed-gpu-host"

@@ -1,24 +1,31 @@
-# Metrics-only OpenTelemetry Collector Contrib configuration extension.
-# Deploy with a digest-pinned image and the metrics-client label in observability.
-# No OTLP receiver: prevents accidental prompt-bearing traces/logs entering this demo path.
+# Metrics-only OpenTelemetry Collector (contrib) configuration. Optional: use this OR the
+# direct Prometheus scrape in prometheus.values.yaml, not both, or series are duplicated.
+#
+# Deploy it in the observability namespace from a digest-pinned image, with the pod label
+# acmecorp.metrics-client=true (the NetworkPolicy checks it).
+# There is no OTLP receiver on purpose: prompts in traces or logs have no way in.
 receivers:
   prometheus:
     config:
       scrape_configs:
         - job_name: acmecorp-sglang
-          static_configs:
-            - targets: [sglang.acmecorp-inference.svc.cluster.local:30001]
+          # The headless Service returns one address per replica, so every GPU is scraped.
+          dns_sd_configs:
+            - names: [sglang-metrics.acmecorp-inference.svc.cluster.local]
+              type: A
+              port: 30001
 processors:
   memory_limiter:
     check_interval: 1s
     limit_mib: 256
     spike_limit_mib: 64
   transform/privacy:
+    # Keep only known-safe labels; anything else is dropped before export.
     error_mode: propagate
     metric_statements:
       - context: resource
         statements:
-          - keep_keys(attributes, ["service.name", "service.version"])
+          - keep_keys(attributes, ["service.name", "service.version", "service.instance.id"])
       - context: datapoint
         statements:
           - keep_keys(attributes, ["model_name", "job", "instance", "le", "quantile"])

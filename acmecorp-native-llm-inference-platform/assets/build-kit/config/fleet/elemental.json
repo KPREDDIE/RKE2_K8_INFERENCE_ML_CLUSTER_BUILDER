@@ -1,0 +1,45 @@
+{
+  "profile": "fleet",
+  "cluster_name": "acmecorp-fleet",
+  "management_namespace": "fleet-default",
+  "rke2_version": "v1.36.7+rke2r1",
+  "seed_image": null,
+  "compatibility_evidence": null,
+  "cis_host_image_evidence": null,
+  "ssh_public_key": null,
+  "api_endpoint": null,
+  "location": {"region": null, "zone": null},
+  "audit_log": {"max_age_days": 30, "max_backups": 10, "max_size_mb": 100},
+  "etcd_backup": {
+    "endpoint": null,
+    "bucket": null,
+    "folder": "acmecorp-fleet",
+    "region": null,
+    "credential_name": null,
+    "schedule": "0 */4 * * *",
+    "retention": 42
+  },
+  "gpu_upgrade_concurrency": 1,
+  "pools": [
+    {"name": "server-r1", "role": "server", "rack": "r1", "quantity": 1, "install_device": null},
+    {"name": "server-r2", "role": "server", "rack": "r2", "quantity": 1, "install_device": null},
+    {"name": "server-r3", "role": "server", "rack": "r3", "quantity": 1, "install_device": null},
+    {"name": "system-r1", "role": "system", "rack": "r1", "quantity": 1, "install_device": null},
+    {"name": "system-r2", "role": "system", "rack": "r2", "quantity": 1, "install_device": null},
+    {
+      "name": "gpu-r1", "role": "gpu", "rack": "r1", "quantity": 4, "gpus_per_host": 8,
+      "install_device_selector": {"name": "/dev/nvme0n1", "larger_than": "400Gi", "smaller_than": "1000Gi"},
+      "identical_hardware_evidence": null
+    },
+    {
+      "name": "gpu-r2", "role": "gpu", "rack": "r2", "quantity": 4, "gpus_per_host": 8,
+      "install_device_selector": {"name": "/dev/nvme0n1", "larger_than": "400Gi", "smaller_than": "1000Gi"},
+      "identical_hardware_evidence": null
+    },
+    {
+      "name": "gpu-r3", "role": "gpu", "rack": "r3", "quantity": 4, "gpus_per_host": 8,
+      "install_device_selector": {"name": "/dev/nvme0n1", "larger_than": "400Gi", "smaller_than": "1000Gi"},
+      "identical_hardware_evidence": null
+    }
+  ]
+}

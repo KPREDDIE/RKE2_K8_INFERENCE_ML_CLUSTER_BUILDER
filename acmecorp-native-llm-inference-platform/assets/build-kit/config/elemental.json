@@ -1,7 +1,8 @@
 {
+  "profile": "demo",
   "cluster_name": "acmecorp-demo",
   "management_namespace": "fleet-default",
-  "rke2_version": "v1.37.1+rke2r1",
+  "rke2_version": "v1.36.7+rke2r1",
   "seed_image": null,
   "compatibility_evidence": null,
   "ssh_public_key": null,

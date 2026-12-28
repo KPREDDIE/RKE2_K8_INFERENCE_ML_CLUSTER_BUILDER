@@ -1,0 +1,23 @@
+# Namespaces that need more host access than the 'restricted' default.
+#
+# With 'profile: cis', RKE2 rejects non-restricted pods in every other namespace, so
+# create these BEFORE installing the charts. Each exception is deliberate: keep this list
+# short and review it whenever it changes. The inference namespace is created by render.py
+# and stays 'restricted'.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu-operator
+  labels:
+    # Loads the container toolkit and device plugin on GPU hosts.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    # node-exporter reads host metrics through hostPath, hostNetwork and hostPID.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: restricted

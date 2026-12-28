@@ -2,7 +2,7 @@
 
 Runs as a non-root sidecar using the already pinned runtime image. Fixed upstream
 and exact path matching prevent using this proxy for inference or arbitrary URLs.
-This small lab proxy is not an enterprise gateway. Request logging is disabled.
+This small proxy is not an enterprise gateway. Request logging is disabled.
 """
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import urllib.request

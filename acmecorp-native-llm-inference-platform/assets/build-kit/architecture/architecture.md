@@ -1,11 +1,11 @@
-# Architecture: Elemental-managed bare-metal demonstrator
+# Architecture
 
 ## Vision and baseline
 
-Demonstrate repeatable, private LLM inference on physical Supermicro hardware with an
-operator-readable build, test and recovery path. The current baseline is a design archive and
-README; no hardware inventory, deployed cluster or live evidence was supplied. The target is a
-single-tenant synthetic-data lab. Business success means an engineer other than the author can
+Provide repeatable, private LLM inference on physical Supermicro hardware with an
+operator-readable build, test and recovery path. Two profiles share one code base: `demo`, a
+single-tenant synthetic-data lab, and `fleet`, a rack-aware cluster for a colocation cage. No
+hardware inventory or physical test evidence exists yet. Business success means an engineer other than the author can
 provision, explain, test and recover it using the kit.
 
 ## Topology and ownership
@@ -36,7 +36,7 @@ flowchart LR
 | External DNS/IPAM/LB/registry | Existing platform; Terraform if requested | No credentials or guessed provider modules |
 | Models and licenses | Model owner | Exact revision, full file hashes, read-only serving mount |
 
-## Sizing assumptions (not measured capacity)
+## Demo sizing assumptions (not measured capacity)
 
 Minimum workload cluster: one physical server with 4+ CPU/16 GiB RAM and enterprise SSD,
 plus one GPU worker with 16+ CPU/128 GiB RAM, at least 200 GiB free model/cache NVMe,
@@ -51,10 +51,22 @@ replica. These conservative limits demonstrate API behavior, not the model's lon
 capability. Verify model loading and peak HBM on the actual GPU. Smaller GPUs require an
 independently evaluated quantized/smaller-model profile, not silent CPU offload.
 
-For HA: three servers across failure domains, separate CPU workers, two GPU workers with a full
-model copy each, capacity for N-1, and a tested private gateway/load balancer. Extend per-host
-registrations and local PV affinity deliberately. Replicas and tensor parallelism are different:
-two replicas can serve independently; TP=2 needs a compatible two-device topology per replica.
+## Fleet profile
+
+| Concern | Design |
+|---|---|
+| Control plane | 3 or 5 hosts, no rack holding a majority, upgraded one at a time |
+| Platform services | CPU-only "system" hosts in two or more racks; GPU hosts are tainted |
+| Model serving | One whole GPU per replica, spread evenly by rack (`acmecorp.io/rack`) |
+| Failure capacity | Replicas must fit, evenly by rack, with one GPU host down; whole-rack capacity is your choice |
+| Updates | One replica at a time, no spare GPU needed; disruption budget of one |
+| Access | API key plus admin key; only labelled gateway pods, only port 30002, only inference paths |
+| Hardening | CIS profile, API audit log, encrypted pod network, off-site etcd snapshots |
+| Limit | 250 hosts per cluster, from the default pod address plan |
+
+Replicas and tensor parallelism are different: replicas serve independently, while splitting
+one model over several GPUs needs a compatible topology and is not supported here.
+See the [Equinix guide](../runbooks/equinix-colo.md) and the [control map](controls.md).
 
 ## Data, security and storage
 
@@ -71,9 +83,9 @@ affinity; Elemental OS reset must not erase the model or backup disk accidentall
 The demo endpoint is ClusterIP and reachable for smoke via localhost kubectl port-forward.
 RBAC controls who can establish the tunnel. The demo has no client OIDC gateway, per-tenant quota,
 or multi-tenant isolation; those are prerequisites for wider access. A default-deny policy
-permits only labeled observability pods to reach the serving port. That port serves both metrics
-and inference: observability readers are therefore trusted API clients. Separate them behind a
-metrics proxy before relaxing that trust. NetworkPolicy is L3/L4, not HTTP authorization.
+permits labeled observability pods to reach only port 30001, where a small sidecar serves
+`/metrics` and nothing else. The fleet profile also admits labeled gateway pods to port 30002,
+where a second sidecar passes only the inference paths to SGLang, which requires an API key. NetworkPolicy is L3/L4, not HTTP authorization.
 
 ## Inference and telemetry
 
@@ -90,6 +102,6 @@ outside the implemented minimal demo.
 
 Management-plane loss should not stop existing inference, but prevents lifecycle changes.
 Registry/model-store failure must not stop a warm replica; a replacement may remain unavailable.
-A GPU failure or node drain stops the single replica. Recovery is a prior immutable manifest,
+Demo: a GPU failure or node drain stops the single replica. Fleet: replicas move to other hosts. Recovery is a prior immutable manifest,
 retained model snapshot and verified host image through Elemental/Rancher. Never claim a
 Kubernetes version downgrade is a safe rollback; restore/rebuild under the vendor procedure.

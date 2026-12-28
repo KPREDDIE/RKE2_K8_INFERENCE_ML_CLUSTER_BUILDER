@@ -1,0 +1,76 @@
+{
+  "checked_on": "2026-12-28",
+  "how_to_read": "components.<name>.<release line>. 'kubernetes' is the lowest and highest supported minor. 'newest_rke2' is the newest RKE2 patch that Rancher line lists. 'requires' ties a line to another component's line. Lines not listed are refused.",
+  "components": {
+    "rancher": {
+      "2.15": {
+        "kubernetes": [
+          "1.34",
+          "1.36"
+        ],
+        "newest_rke2": {
+          "1.36": "v1.36.7+rke2r1"
+        },
+        "source": "https://raw.githubusercontent.com/rancher/kontainer-driver-metadata/release-v2.15/channels-rke2.yaml"
+      },
+      "2.16": {
+        "kubernetes": [
+          "1.35",
+          "1.37"
+        ],
+        "newest_rke2": {
+          "1.36": "v1.36.7+rke2r1",
+          "1.37": "v1.37.3+rke2r1"
+        },
+        "source": "https://raw.githubusercontent.com/rancher/kontainer-driver-metadata/release-v2.16/channels-rke2.yaml"
+      }
+    },
+    "elemental_operator": {
+      "1.9": {
+        "requires": {
+          "rancher": [
+            "2.15",
+            "2.16"
+          ]
+        },
+        "source": "https://github.com/rancher/charts/blob/release-v2.15/index.yaml"
+      }
+    },
+    "gpu_operator": {
+      "26.7": {
+        "kubernetes": [
+          "1.33",
+          "1.37"
+        ],
+        "source": "https://raw.githubusercontent.com/NVIDIA/cloud-native-docs/main/gpu-operator/platform-support.rst"
+      }
+    },
+    "argo_cd": {
+      "3.5": {
+        "kubernetes": [
+          "1.33",
+          "1.36"
+        ],
+        "source": "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/docs/operator-manual/tested-kubernetes-versions.md"
+      },
+      "3.6": {
+        "kubernetes": [
+          "1.34",
+          "1.37"
+        ],
+        "source": "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/docs/operator-manual/tested-kubernetes-versions.md"
+      }
+    },
+    "sglang": {
+      "0.5": {
+        "minimum": "0.5.10",
+        "source": "https://advisories.gitlab.com/pypi/sglang/CVE-2026-3059/"
+      }
+    }
+  },
+  "not_covered_by_rules": [
+    "SL Micro with GPU Operator 26.7: NVIDIA's partner table lists SLES 15 and 16, not SL Micro. Obtain SUSE confirmation or use a listed OS.",
+    "Rancher Prime entitlement: check the SUSE support matrix for your subscription.",
+    "Server, GPU, NIC and firmware combination: needs vendor evidence and a test on real hardware."
+  ]
+}

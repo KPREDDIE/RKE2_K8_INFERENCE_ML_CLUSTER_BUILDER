@@ -1,0 +1,27 @@
+# Offline checks on every pull request: pins work together, unit tests, links, packaging.
+# Uses only Python's standard library, needs no secrets, and never contacts a cluster.
+name: validate
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      # Actions are pinned by commit so that a moved tag cannot change this build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python tools/build.py --output "$RUNNER_TEMP/release"
+      - name: Committed release files match the source
+        run: cd release && sha256sum -c CHECKSUMS.txt && diff CHECKSUMS.txt "$RUNNER_TEMP/release/CHECKSUMS.txt"

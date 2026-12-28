@@ -1,0 +1,61 @@
+# Kubernetes API audit policy for the fleet profile.
+#
+# render.py embeds this file in the Rancher Cluster object; Rancher writes it to every
+# control-plane host. The API server uses the FIRST matching rule, so order matters.
+#
+# Goal: record who did what, to which object, and when, without ever writing secret
+# values, tokens or inference content to disk.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+# Log one event per request (at completion). RequestReceived would only duplicate it.
+omitStages: ["RequestReceived"]
+rules:
+  # 1. Noise: health probes and API discovery carry no accountability value.
+  - level: None
+    nonResourceURLs: ["/healthz*", "/livez*", "/readyz*", "/version", "/openapi/*"]
+
+  # 2. Sensitive objects: record access, never the body.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "configmaps", "serviceaccounts/token"]
+      - group: authentication.k8s.io
+        resources: ["tokenreviews"]
+
+  # 3. Interactive access to workloads. port-forward is the operator inference tunnel.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/exec", "pods/attach", "pods/portforward", "pods/ephemeralcontainers", "nodes/proxy", "services/proxy"]
+
+  # 4. Changes to access rights and security boundaries: keep the full before/after.
+  - level: RequestResponse
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: rbac.authorization.k8s.io
+      - group: networking.k8s.io
+      - group: admissionregistration.k8s.io
+      - group: ""
+        resources: ["namespaces"]
+
+  # 5. Workload changes: keep what was requested.
+  - level: Request
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: apps
+      - group: policy
+
+  # 6. High-volume node housekeeping.
+  - level: None
+    users: ["system:kube-proxy"]
+    verbs: ["watch"]
+  - level: None
+    userGroups: ["system:nodes"]
+    verbs: ["get", "list", "watch"]
+  - level: None
+    resources:
+      - group: coordination.k8s.io
+        resources: ["leases"]
+
+  # 7. Everything else: who, what, when.
+  - level: Metadata

@@ -1,5 +1,9 @@
 # Day 1 — GPU, model, serving and validation
 
+This guide does not include installation commands for Argo CD, Prometheus or the GPU Operator;
+use your platform team's chart procedure with the values files named below. Replace CONTEXT
+with the workload cluster's kubectl context.
+
 **Owner:** Platform/LLMOps engineer. **Entry:** Day 0 exit and authorized workload context.
 **Exit:** live acceptance evidence attached to release; failed checks remain visible.
 
@@ -9,8 +13,10 @@ Confirm nodes Ready and their actual labels/resources. GPU Operator requires clu
 CRDs, RBAC and privileged host access in its own protected namespace. Restricted Pod Security
 for inference does not apply unchanged to this operator namespace; document the scoped exception.
 Mirror/pin its chart and every rendered image. Use platform/gpu-operator.values.yaml as values
-for the validated v26.7.1 chart, not as an apply-able Kubernetes object. Render with Helm and
-server-dry-run before adoption. The RKE2 containerd socket is /run/k3s/containerd/containerd.sock.
+for the v26.7.3 chart, not as an apply-able Kubernetes object. Render with Helm and
+server-dry-run before adoption. Apply `platform/namespaces.yaml` first: under the CIS
+profile, RKE2 rejects privileged pods in namespaces that are not labelled for them. Install
+the Prometheus Operator before the GPU Operator, which creates a ServiceMonitor. The RKE2 containerd socket is /run/k3s/containerd/containerd.sock.
 Use CDI; validate across a worker reboot. Toolkit changes can restart RKE2, so expect lab outage.
 
 Bootstrap Argo CD with a reviewed immutable install artifact under the normal bootstrap identity.
@@ -27,9 +33,8 @@ with every file in config/model-files.json. Derive hashes from verified upstream
 then independently compare the served copy. Never bless unknown local files by hashing them and
 calling that provenance. Keep the master snapshot in durable private storage.
 
-```powershell
-$ModelDirectory = Read-Host 'Materialized model snapshot directory'
-python scripts/verify_model.py --root $ModelDirectory --inventory config/model-files.json
+```bash
+python scripts/verify_model.py --root MODEL_DIRECTORY --inventory config/model-files.json
 ```
 
 Create/bind an existing acmecorp-model PVC in acmecorp-inference using the approved storage
@@ -38,35 +43,75 @@ Retain reclaim policy and correct UID/GID 10001 read permissions. Keep model sto
 from Elemental's install disk and partition lifecycle. This kit does not fabricate a CSI provider.
 Ensure the namespace exists through the same bootstrap owner before creating its PVC.
 
+In a fleet, many hosts mount this volume at once, so it must be `ReadOnlyMany`; a local
+volume will not work.
+
+## Create the API keys
+
+Fleet profile only. Create two different random keys in the inference namespace, through your
+approved secret manager, in a Secret named by `api_key_secret` with the entries `api-key`
+(for the gateway) and `admin-api-key` (for operators). Without them, SGLang lets any caller
+replace model weights. The pod does not start until the Secret exists.
+
+Label the gateway pods `acmecorp.inference-client=true` and send them to port **30002**. The
+network policy admits no other pods and no other port. Port 30002 passes only `/v1/models`,
+`/v1/completions`, `/v1/chat/completions` and `/metrics`. This matters: SGLang's own
+`/server_info` page shows the admin key to anyone holding the ordinary key.
+
 ## Render and review serving
 
 Set runtime_image to the verified digest; inspect the image's exact SGLang/CUDA version and
-non-root startup. Configure the GPU hostname and support-evidence reference.
+non-root startup. Use the approved review bundle, not a
+fresh render: `prepare.py` is what checks versions and capacity.
 
-```powershell
-$WorkloadContext = Read-Host 'Approved workload context'
-python scripts/render.py workload --output generated/workload-001.json
-kubectl --context $WorkloadContext apply --dry-run=server -f generated/workload-001.json
-kubectl --context $WorkloadContext diff -f generated/workload-001.json
+```bash
+(cd generated/review-001 && sha256sum -c CHECKSUMS.txt)
+kubectl --context CONTEXT apply --dry-run=server -f generated/review-001/workload.json
+kubectl --context CONTEXT diff -f generated/review-001/workload.json
 ```
 
 After the approved GitOps synchronization (or recorded bootstrap apply), use:
 
-```powershell
-kubectl --context $WorkloadContext get nodes
-kubectl --context $WorkloadContext -n acmecorp-inference get pvc,pods,services,networkpolicies
-kubectl --context $WorkloadContext -n acmecorp-inference rollout status deployment/sglang --timeout=1800s
+```bash
+kubectl --context CONTEXT get nodes
+kubectl --context CONTEXT -n acmecorp-inference get pvc,pods,services,networkpolicies
+kubectl --context CONTEXT -n acmecorp-inference rollout status deployment/sglang --timeout=2700s
 ```
 
-The verifier hashes the full model before loading. Thirty minutes is a startup allowance, not
+The verifier hashes the full model before loading. Forty-five minutes is a startup allowance, not
 an SLO; measure actual storage and startup time. The demo Recreate strategy needs no spare GPU
 but has downtime. Do not add a PDB promising availability that one replica cannot provide.
 
 ## Smoke and additional acceptance
 
-Use the README localhost port-forward and smoke commands. RBAC needs nodes get/list and
-namespace pods/deployments get/list; the separate tunnel needs pods/portforward create and
-service/pod reads. No secret reads or cluster writes are needed by the smoke script.
+Open a private tunnel in one terminal, then run the test in another:
+
+```bash
+kubectl --context CONTEXT -n acmecorp-inference port-forward --address 127.0.0.1 service/sglang 30000:30000
+```
+
+```bash
+python scripts/smoke.py --context CONTEXT --site config/site.json --endpoint http://127.0.0.1:30000 --output evidence/smoke-001.json
+```
+
+For a fleet, forward port 30002 instead (`30002:30002`, endpoint `http://127.0.0.1:30002`): that is
+the port clients use. Use the fleet `site.json` and add `--inventory config/model-files.json` and
+`--auth-file KEYFILE`, and `--minimum-nodes` with your total host count (17 for the template) so
+that a host which never joined is noticed. Delete the key file afterwards.
+
+| Checks | Names |
+|---|---|
+| Platform | nodes-ready, kubernetes-version, gpu-node-capacity |
+| Security | namespace-restricted, network-policies, services-private |
+| Right release running | model-volume-bound, serving-pods-and-digest, deployment-current |
+| Service works | model-discovery, completion-canary, streaming-canary, sglang-metrics |
+| Fleet only | rack-spread, disruption-budget, access-control |
+
+It needs read access to nodes, the namespace, and in it pods, services, deployments,
+persistentvolumeclaims, networkpolicies and poddisruptionbudgets, plus `pods/portforward`
+create. It never reads secrets or changes the cluster. The tunnel reaches one replica, so a
+pass shows the release is right, not that every replica answers; the metrics and
+InferenceReplicasMissing alert cover the rest.
 
 | Suite | Procedure and pass condition | Evidence |
 |---|---|---|
@@ -85,6 +130,13 @@ OIDC denial, per-tenant quotas and cache isolation are extension tests, not pass
 
 ## Telemetry configuration extensions
 
+Apply the starter alerts, configure Alertmanager, and send yourself a test alert. The
+`release` label in the file must match your Prometheus Helm release name.
+
+```bash
+kubectl --context CONTEXT apply -f observability/alerts.yaml
+```
+
 Choose direct Prometheus scraping or the metrics-only OTel collector config. Both require
 approved digest-pinned deployment/chart manifests in observability with the matching
 acmecorp.metrics-client=true pod label. Adjust namespace/service names if site.json changed.
@@ -92,11 +144,3 @@ The values/config files are not standalone deployments. Capture real metric name
 dashboard queries or alert thresholds. GPU Operator supplies DCGM; verify its ServiceMonitor or
 scrape integration explicitly. Keep Grafana private and secrets external. No Honeycomb egress
 or fabricated dashboard metrics are enabled here.
-
-### Review-fix deployment notes
-
-Prometheus and OTel targets now use 30001. Apply the full workload bundle to include the
-metrics proxy ConfigMap script, sidecar and Service port. Review any other policy allowing
-port 30000. Smoke requires approved model-files.json beside site.json (or --inventory PATH).
-It verifies the expected model/release identity and checksum-init success. Prefer the service
-tunnel because an arbitrary gateway's routing cannot be proven by its returned model alias.

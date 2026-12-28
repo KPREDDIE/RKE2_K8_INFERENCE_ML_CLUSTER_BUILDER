@@ -1,12 +1,22 @@
-# Candidate chart values: chart version v26.7.1, resolve all rendered image digests before use.
-# Host image owns NVIDIA driver; do not run a second driver installer.
+# Helm values for the NVIDIA GPU Operator chart v26.7.3 on RKE2.
+# Resolve every rendered image to a digest in your private registry before use.
+# Checked against the chart's own values.yaml: 'cdi.default' was removed there and is
+# gone from this file; CDI is now simply on or off.
+
 driver:
+  # The approved host image already contains the driver. Two owners would conflict.
   enabled: false
+
 toolkit:
   env:
+    # RKE2 keeps containerd's socket here, not in the usual /run/containerd.
     - name: CONTAINERD_SOCKET
       value: /run/k3s/containerd/containerd.sock
+
 cdi:
   enabled: true
-  default: true
-# No experimental NRI. Verify chart values against the selected chart before rendering.
+
+dcgmExporter:
+  serviceMonitor:
+    # Feeds the GPU alerts in observability/alerts.yaml.
+    enabled: true
